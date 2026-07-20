@@ -1,0 +1,257 @@
+@model IEnumerable<WEB_ANDAMOVA_TEC.Models.ProductoViewModel>
+
+@{
+    ViewData["Title"] = "Nueva Venta";
+}
+
+<div class="container mt-4">
+    <h2 class="mb-4 text-primary"><i class="bi bi-cart-fill"></i> Módulo de Ventas Interactivo</h2>
+
+    <div class="row">
+        <!-- Columna Izquierda: Catálogo de Productos -->
+        <div class="col-md-7 mb-4">
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white">
+                    <h5 class="mb-0">Productos Disponibles</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Nombre</th>
+                                    <th>Precio</th>
+                                    <th>Stock Actual</th>
+                                    <th class="text-center">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var prod in Model)
+                                {
+                                    <tr>
+                                        <td>@prod.Id</td>
+                                        <td class="fw-bold">@prod.Nombre</td>
+                                        <td>Q @prod.Precio.ToString("N2")</td>
+                                        <td>
+                                            @if (prod.Stock > 0)
+                                            {
+                                                <span class="badge bg-success">@prod.Stock unidades</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-danger">Agotado</span>
+                                            }
+                                        </td>
+                                        <td class="text-center">
+                                            <button class="btn btn-sm btn-outline-primary" 
+                                                    onclick="agregarAlCarrito(@prod.Id, '@prod.Nombre', @prod.Precio, @prod.Stock)"
+                                                    @(prod.Stock == 0 ? "disabled" : "")>
+                                                <i class="bi bi-plus-circle"></i> Agregar
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Columna Derecha: Selección de Cliente y Carrito -->
+        <div class="col-md-5">
+            <!-- Selector de Cliente -->
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-secondary text-white">
+                    <h5 class="mb-0">1. Seleccionar Cliente</h5>
+                </div>
+                <div class="card-body">
+                    <select id="selectCliente" class="form-select">
+                        <option value="">-- Seleccione un cliente --</option>
+                        @foreach (var cli in ViewBag.Clientes)
+                        {
+                            <option value="@cli.Id">@cli.Nombre (@cli.Email)</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <!-- El Carrito de Compras -->
+            <div class="card shadow-sm">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">2. Carrito de Compras</h5>
+                </div>
+                <div class="card-body">
+                    <div id="carritoVacio" class="text-center text-muted my-4">
+                        <i class="bi bi-cart-x" style="font-size: 2.5rem;"></i>
+                        <p class="mt-2">El carrito está vacío. Agrega productos de la lista.</p>
+                    </div>
+
+                    <table id="tablaCarrito" class="table align-middle d-none">
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th style="width: 80px;">Cant.</th>
+                                <th>Precio</th>
+                                <th>Total</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="cuerpoCarrito">
+                            <!-- Filas dinámicas por JavaScript -->
+                        </tbody>
+                    </table>
+
+                    <hr />
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4 class="mb-0 fw-bold">Total General:</h4>
+                        <h4 class="mb-0 text-success fw-bold" id="totalGeneral">Q 0.00</h4>
+                    </div>
+
+                    <button id="btnProcesar" class="btn btn-success w-100 py-2 d-none" onclick="enviarVentaAApi()">
+                        <i class="bi bi-check-circle-fill"></i> Procesar y Enviar Venta
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let carrito = [];
+
+        function agregarAlCarrito(id, nombre, precio, stockMax) {
+            // Verificar si ya existe en el carrito
+            let item = carrito.find(p => p.productoId === id);
+            
+            if (item) {
+                if (item.cantidad < stockMax) {
+                    item.cantidad++;
+                } else {
+                    alert("No puedes agregar más unidades de las disponibles en stock.");
+                    return;
+                }
+            } else {
+                carrito.push({
+                    productoId: id,
+                    nombre: nombre,
+                    precio: precio,
+                    cantidad: 1,
+                    stockMax: stockMax
+                });
+            }
+            actualizarInterfazCarrito();
+        }
+
+        function cambiarCantidad(id, cambio) {
+            let item = carrito.find(p => p.productoId === id);
+            if (!item) return;
+
+            item.cantidad += cambio;
+
+            if (item.cantidad <= 0) {
+                carrito = carrito.filter(p => p.productoId !== id);
+            } else if (item.cantidad > item.stockMax) {
+                alert("Superas la cantidad disponible en el inventario.");
+                item.cantidad = item.stockMax;
+            }
+            actualizarInterfazCarrito();
+        }
+
+        function eliminarDelCarrito(id) {
+            carrito = carrito.filter(p => p.productoId !== id);
+            actualizarInterfazCarrito();
+        }
+
+        function actualizarInterfazCarrito() {
+            const cuerpo = document.getElementById("cuerpoCarrito");
+            const vacio = document.getElementById("carritoVacio");
+            const tabla = document.getElementById("tablaCarrito");
+            const btn = document.getElementById("btnProcesar");
+            const lblTotal = document.getElementById("totalGeneral");
+
+            cuerpo.innerHTML = "";
+            let total = 0;
+
+            if (carrito.length === 0) {
+                vacio.classList.remove("d-none");
+                tabla.classList.add("d-none");
+                btn.classList.add("d-none");
+                lblTotal.innerText = "Q 0.00";
+                return;
+            }
+
+            vacio.classList.add("d-none");
+            tabla.classList.remove("d-none");
+            btn.classList.remove("d-none");
+
+            carrito.forEach(item => {
+                let subtotal = item.precio * item.cantidad;
+                total += subtotal;
+
+                cuerpo.innerHTML += `
+                    <tr>
+                        <td class="small fw-bold">${item.nombre}</td>
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <button class="btn btn-xs btn-light p-1 border" onclick="cambiarCantidad(${item.productoId}, -1)">-</button>
+                                <span class="mx-2 fw-bold">${item.cantidad}</span>
+                                <button class="btn btn-xs btn-light p-1 border" onclick="cambiarCantidad(${item.productoId}, 1)">+</button>
+                            </div>
+                        </td>
+                        <td class="small">Q ${item.precio.toFixed(2)}</td>
+                        <td class="small fw-bold text-end">Q ${subtotal.toFixed(2)}</td>
+                        <td class="text-end">
+                            <button class="btn btn-sm text-danger" onclick="eliminarDelCarrito(${item.productoId})"><i class="bi bi-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            lblTotal.innerText = "Q " + total.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,');
+        }
+
+        function enviarVentaAApi() {
+            const clienteId = document.getElementById("selectCliente").value;
+            if (!clienteId) {
+                alert("Por favor, selecciona un cliente antes de procesar la venta.");
+                return;
+            }
+
+            // Mapear la estructura exacta que el controlador espera (VentaEstructuraInyeccion)
+            const payload = {
+                clienteId: parseInt(clienteId),
+                detalles: carrito.map(item => ({
+                    productoId: item.productoId,
+                    cantidad: item.cantidad
+                }))
+            };
+
+            fetch('/VentasWeb/ProcesarVenta', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(payload)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert("¡Éxito! " + data.mensaje);
+                    carrito = [];
+                    document.getElementById("selectCliente").value = "";
+                    actualizarInterfazCarrito();
+                    window.location.reload(); // Recarga para actualizar stocks en la vista
+                } else {
+                    alert("Error al procesar la venta: " + data.mensaje);
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert("Ocurrió un error de comunicación.");
+            });
+        }
+    </script>
+}

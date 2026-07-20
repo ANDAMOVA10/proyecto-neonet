@@ -1,0 +1,6 @@
+@API_ANDAMOVA_TEC_HostAddress = http://localhost:5229
+
+GET {{API_ANDAMOVA_TEC_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
